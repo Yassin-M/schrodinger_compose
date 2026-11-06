@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+<h2>Comparar salarios: dos países, los mismos roles</h2>
+
+<form method="get" action="{{ url_for('comparar') }}">
+  <p>
+    <label>País 1:
+      <select name="pais_a">
+        {% for p in opciones.paises %}
+        <option value="{{ p }}"{% if p == pais_a %} selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>País 2:
+      <select name="pais_b">
+        {% for p in opciones.paises %}
+        <option value="{{ p }}"{% if p == pais_b %} selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Nivel:
+      <select name="senioridad">
+        <option value="">(todos)</option>
+        {% for s in opciones.senioridad %}
+        <option value="{{ s }}"{% if s == senioridad %} selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </p>
+  <p>
+    <label>Ordenar por:
+      <select name="orden">
+        {% for clave, texto in ordenes.items() %}
+        <option value="{{ clave }}"{% if clave == orden %} selected{% endif %}>{{ texto }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <input type="submit" value="Comparar">
+  </p>
+</form>
+
+{% if aviso %}
+<p class="nota">{{ aviso }}</p>
+{% endif %}
+
+{% if filas %}
+<p class="nota">
+  {{ resumen_a.ofertas }} ofertas en {{ pais_a }} (mediana {{ resumen_a.mediana|num }} USD) y
+  {{ resumen_b.ofertas }} en {{ pais_b }} (mediana {{ resumen_b.mediana|num }} USD).
+  {% if senioridad %}Solo nivel {{ senioridad }}. {% endif %}
+  La diferencia es País 2 − País 1: si es positiva, el país 2 paga más.
+</p>
+
+<table>
+  <tr>
+    <th rowspan="2">Rol</th>
+    <th colspan="2" class="centro">{{ pais_a }}</th>
+    <th colspan="2" class="centro">{{ pais_b }}</th>
+    <th rowspan="2">Diferencia (2 − 1)</th>
+    <th rowspan="2">%</th>
+    <th rowspan="2">Mediana</th>
+  </tr>
+  <tr>
+    <th class="num">Ofertas</th>
+    <th class="num">Mediana (USD)</th>
+    <th class="num">Ofertas</th>
+    <th class="num">Mediana (USD)</th>
+  </tr>
+  {% for fila in filas %}
+  <tr>
+    <td>{{ fila.rol or '-' }}</td>
+    <td class="num">{{ fila.ofertas_a }}</td>
+    <td class="num">{{ fila.mediana_a|num }}</td>
+    <td class="num">{{ fila.ofertas_b }}</td>
+    <td class="num">{{ fila.mediana_b|num }}</td>
+    <td class="num">{{ fila.delta_txt }}</td>
+    <td class="num">{{ fila.pct_txt }}</td>
+    <td class="barra">
+      <div class="a" style="width: {{ fila.barra_a }}%"></div>
+      <div class="b" style="width: {{ fila.barra_b }}%"></div>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="nota">Barra de arriba: {{ pais_a }}. Barra de abajo: {{ pais_b }}. Todas usan la misma escala.</p>
+
+{% elif not aviso %}
+<p>No hay datos para esa selección.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+<h2>Buscador de ofertas</h2>
+
+<form method="get" action="{{ url_for('buscar') }}">
+  <p>
+    <label>País:
+      <select name="pais">
+        <option value="">(todos)</option>
+        {% for p in opciones.paises %}
+        <option value="{{ p }}"{% if p == filtros.pais %} selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Rol:
+      <select name="rol">
+        <option value="">(todos)</option>
+        {% for r in opciones.roles %}
+        <option value="{{ r }}"{% if r == filtros.rol %} selected{% endif %}>{{ r }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Nivel:
+      <select name="senioridad">
+        <option value="">(todos)</option>
+        {% for s in opciones.senioridad %}
+        <option value="{{ s }}"{% if s == filtros.senioridad %} selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </p>
+  <p>
+    <label>Industria:
+      <select name="industria">
+        <option value="">(todas)</option>
+        {% for i in opciones.industrias %}
+        <option value="{{ i }}"{% if i == filtros.industria %} selected{% endif %}>{{ i }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Región:
+      <select name="region">
+        <option value="">(todas)</option>
+        {% for g in opciones.regiones %}
+        <option value="{{ g }}"{% if g == filtros.region %} selected{% endif %}>{{ g }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </p>
+  <p>
+    <label>Texto (puesto o empresa):
+      <input type="text" name="texto" size="30" value="{{ filtros.texto }}">
+    </label>
+    <label>Ordenar por:
+      <select name="orden">
+        {% for clave, texto in ordenes.items() %}
+        <option value="{{ clave }}"{% if clave == filtros.orden %} selected{% endif %}>{{ texto }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </p>
+  <p><input type="submit" value="Buscar"></p>
+</form>
+
+{% if total > 0 %}
+<p>{{ total }} resultados — página {{ pagina }} de {{ paginas }} (máximo 25 por página)</p>
+<table>
+  <tr>
+    <th>Fecha</th>
+    <th>Empresa</th>
+    <th>Puesto</th>
+    <th>País</th>
+    <th>Rol</th>
+    <th>Nivel</th>
+    <th class="num">Mín. (USD)</th>
+    <th class="num">Medio (USD)</th>
+    <th class="num">Máx. (USD)</th>
+  </tr>
+  {% for fila in filas %}
+  <tr>
+    <td>{{ fila.posted_month }}</td>
+    <td>{{ fila.company or '-' }}</td>
+    <td>{{ fila.job_title or '-' }}</td>
+    <td>{{ fila.country_name }}</td>
+    <td>{{ fila.role_family or '-' }}</td>
+    <td>{{ fila.seniority or '-' }}</td>
+    <td class="num">{{ fila.salary_min_usd|num }}</td>
+    <td class="num">{{ fila.salary_mid_usd|num }}</td>
+    <td class="num">{{ fila.salary_max_usd|num }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<p class="paginacion">
+  {% if pagina > 1 %}
+  <a href="{{ url_for('buscar', pagina=pagina-1, pais=filtros.pais, rol=filtros.rol, senioridad=filtros.senioridad, industria=filtros.industria, region=filtros.region, texto=filtros.texto, orden=filtros.orden) }}">« Anterior</a>
+  {% endif %}
+  {% if pagina > 1 and pagina < paginas %} — {% endif %}
+  {% if pagina < paginas %}
+  <a href="{{ url_for('buscar', pagina=pagina+1, pais=filtros.pais, rol=filtros.rol, senioridad=filtros.senioridad, industria=filtros.industria, region=filtros.region, texto=filtros.texto, orden=filtros.orden) }}">Siguiente »</a>
+  {% endif %}
+</p>
+
+{% else %}
+<p>No hay resultados con esos filtros.</p>
+{% endif %}
+{% endblock %}

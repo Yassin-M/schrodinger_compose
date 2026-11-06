@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+<h2>Error</h2>
+<p>No se ha podido consultar la base de datos:</p>
+<p><code>{{ error }}</code></p>
+<p>Comprueba que el servicio de la base de datos está levantado: <code>docker compose up</code></p>
+{% endblock %}

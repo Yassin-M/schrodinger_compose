@@ -2,7 +2,7 @@ FROM python:3.11-slim
 
 WORKDIR /project
 
-ENV FLASK_APP=webapp/prueba_postgres.py
+ENV FLASK_APP=webapp/app.py
 
 ENV FLASK_RUN_HOST=0.0.0.0
 
