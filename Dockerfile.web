@@ -12,4 +12,4 @@ RUN pip install -r requirements.txt
 
 COPY ./webapp/ /project/webapp
 
-CMD ["flask","run"]
+CMD ["flask","run","--with-threads"]

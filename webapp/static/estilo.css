@@ -96,6 +96,13 @@ th.centro {
   color: #555;
 }
 
+.resumen {
+  border: 1px solid #aaa;
+  background: #fafafa;
+  padding: 8px;
+  white-space: pre-line;
+}
+
 .pie {
   font-size: 12px;
   color: #555;
