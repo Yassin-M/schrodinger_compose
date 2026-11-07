@@ -3,6 +3,7 @@ import os
 from flask import Flask, render_template, request
 import psycopg2
 from psycopg2.extras import RealDictCursor
+import requests
 
 app = Flask(__name__)
 
@@ -20,6 +21,9 @@ ORDENES_COMPARAR = {
     'delta': 'Mayor diferencia salarial',
     'rol': 'Nombre del rol (A-Z)',
 }
+
+OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://llm:11434')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'llama3.2:1b')
 
 
 def get_db_connection():
@@ -55,15 +59,15 @@ def cargar_opciones():
         ('industrias', 'industry_category'),
         ('regiones', 'region_group'),
     ):
-        cur.execute(f"SELECT DISTINCT {columna} FROM salarios_tech WHERE {columna} <> '' ORDER BY 1")
+        cur.execute(f"SELECT DISTINCT {columna} FROM salarios WHERE {columna} <> '' ORDER BY 1")
         opciones[clave] = [fila[0] for fila in cur.fetchall()]
     cur.close()
     conn.close()
     return opciones
 
 
-@app.route('/')
-def buscar():
+def obtener_filtros():
+    """Filtros del formulario del buscador (también los usa el resumen)."""
     filtros = {
         'pais': request.args.get('pais', ''),
         'rol': request.args.get('rol', ''),
@@ -75,7 +79,11 @@ def buscar():
     }
     if filtros['orden'] not in ORDENES:
         filtros['orden'] = 'salario_desc'
+    return filtros
 
+
+def montar_where(filtros):
+    """Construye la parte WHERE de SQL según los filtros rellenos."""
     condiciones, parametros = [], []
     if filtros['pais']:
         condiciones.append('country_name = %s')
@@ -96,6 +104,13 @@ def buscar():
         condiciones.append('(job_title ILIKE %s OR company ILIKE %s)')
         parametros.extend([f"%{filtros['texto']}%", f"%{filtros['texto']}%"])
     where = ' WHERE ' + ' AND '.join(condiciones) if condiciones else ''
+    return where, parametros
+
+
+@app.route('/')
+def buscar():
+    filtros = obtener_filtros()
+    where, parametros = montar_where(filtros)
 
     try:
         pagina = int(request.args.get('pagina', 1))
@@ -114,7 +129,7 @@ def buscar():
         conn = get_db_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
-        cur.execute('SELECT COUNT(*) AS n FROM salarios_tech' + where, parametros)
+        cur.execute('SELECT COUNT(*) AS n FROM salarios' + where, parametros)
         total = cur.fetchone()['n']
 
         paginas = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
@@ -126,7 +141,7 @@ def buscar():
         cur.execute(
             'SELECT posted_month, company, job_title, country_name, role_family, seniority, '
             'salary_min_usd, salary_mid_usd, salary_max_usd '
-            'FROM salarios_tech' + where +
+            'FROM salarios' + where +
             f' ORDER BY {orden_sql} LIMIT %s OFFSET %s',
             parametros + [PAGE_SIZE, (pagina - 1) * PAGE_SIZE],
         )
@@ -137,6 +152,18 @@ def buscar():
     except Exception as error:
         return render_template('error.html', error=error), 500
 
+    # Resumen con Ollama si se ha pulsado ese botón
+    resumen_texto = None
+    resumen_aviso = ''
+    if request.args.get('con_resumen') and total > 0:
+        try:
+            datos = calcular_datos_resumen(where, parametros)
+            resumen_texto = pedir_resumen_ollama(construir_prompt(filtros, datos))
+            if not resumen_texto:
+                resumen_aviso = 'El modelo no ha devuelto texto.'
+        except Exception as error:
+            resumen_aviso = f'No se ha podido contactar con Ollama ({OLLAMA_MODEL}): {error}'
+
     return render_template(
         'index.html',
         opciones=opciones,
@@ -146,6 +173,9 @@ def buscar():
         total=total,
         pagina=pagina,
         paginas=paginas,
+        resumen=resumen_texto,
+        resumen_aviso=resumen_aviso,
+        modelo=OLLAMA_MODEL,
     )
 
 
@@ -189,7 +219,7 @@ def comparar():
             cur.execute(
                 'SELECT country_name, COUNT(*) AS ofertas, '
                 'ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_mid_usd)) AS mediana '
-                'FROM salarios_tech' + where + ' GROUP BY country_name',
+                'FROM salarios' + where + ' GROUP BY country_name',
                 parametros,
             )
             resumen = {fila['country_name']: fila for fila in cur.fetchall()}
@@ -200,7 +230,7 @@ def comparar():
             cur.execute(
                 'WITH datos AS ('
                 '  SELECT role_family, country_name, salary_mid_usd'
-                '  FROM salarios_tech' + where + '),'
+                '  FROM salarios' + where + '),'
                 'lado_a AS ('
                 '  SELECT role_family, COUNT(*) AS ofertas,'
                 '         ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_mid_usd)) AS mediana'
@@ -259,6 +289,90 @@ def comparar():
         resumen_a=resumen_a,
         resumen_b=resumen_b,
     )
+
+
+def calcular_datos_resumen(where, parametros):
+    """Cifras agregadas de la búsqueda que se pasan al modelo."""
+    conn = get_db_connection()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+
+    cur.execute(
+        'SELECT COUNT(*) AS total, MIN(posted_month) AS desde, MAX(posted_month) AS hasta, '
+        'ROUND(AVG(salary_mid_usd)) AS media, '
+        'ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_mid_usd)) AS mediana, '
+        'MIN(salary_mid_usd) AS minimo, MAX(salary_mid_usd) AS maximo '
+        'FROM salarios' + where,
+        parametros,
+    )
+    general = cur.fetchone()
+
+    cur.execute(
+        'SELECT country_name AS nombre, COUNT(*) AS ofertas, '
+        'ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_mid_usd)) AS mediana '
+        'FROM salarios' + where +
+        ' GROUP BY country_name ORDER BY ofertas DESC LIMIT 5',
+        parametros,
+    )
+    paises = cur.fetchall()
+
+    cur.execute(
+        'SELECT role_family AS nombre, COUNT(*) AS ofertas, '
+        'ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_mid_usd)) AS mediana '
+        'FROM salarios' + where +
+        ' GROUP BY role_family ORDER BY ofertas DESC LIMIT 5',
+        parametros,
+    )
+    roles = cur.fetchall()
+
+    cur.close()
+    conn.close()
+    return {'general': general, 'paises': paises, 'roles': roles}
+
+
+def construir_prompt(filtros, datos):
+    """Instrucciones + cifras de la búsqueda, en texto compacto para el modelo."""
+    g = datos['general']
+
+    def entero(valor):
+        return '-' if valor is None else f'{int(valor):,}'
+
+    lineas = [
+        f"Filtros: país {filtros['pais'] or '(todos)'}, rol {filtros['rol'] or '(todos)'}, "
+        f"nivel {filtros['senioridad'] or '(todos)'}, industria {filtros['industria'] or '(todas)'}, "
+        f"región {filtros['region'] or '(todas)'}, texto {filtros['texto'] or 'ninguno'}.",
+        f"Total de ofertas: {g['total']} ({g['desde']} a {g['hasta']}).",
+        f"Salario medio {entero(g['media'])} USD, mediana {entero(g['mediana'])} USD, "
+        f"mínimo {entero(g['minimo'])} USD, máximo {entero(g['maximo'])} USD.",
+        'Países con más ofertas: ' + ', '.join(
+            f"{p['nombre']} {p['ofertas']} ofertas, mediana {entero(p['mediana'])} USD"
+            for p in datos['paises']) + '.',
+        'Roles con más ofertas: ' + ', '.join(
+            f"{r['nombre']} {r['ofertas']} ofertas, mediana {entero(r['mediana'])} USD"
+            for r in datos['roles']) + '.',
+    ]
+    instruccion = (
+        'Eres analista de datos salariales. A partir de estas cifras escribe un párrafo '
+        'de máximo 6 frases en español, sin listas ni formato markdown, indicando el '
+        'volumen de ofertas, el nivel salarial típico y alguna diferencia relevante '
+        'entre países o roles. No inventes datos que no aparezcan aquí.\n\n'
+    )
+    return instruccion + '\n'.join(lineas)
+
+
+def pedir_resumen_ollama(prompt):
+    """Llamada a la API de Ollama (sincroniza, sin streaming)."""
+    respuesta = requests.post(
+        f'{OLLAMA_URL}/api/chat',
+        json={
+            'model': OLLAMA_MODEL,
+            'messages': [{'role': 'user', 'content': prompt}],
+            'stream': False,
+            'options': {'temperature': 0.3, 'num_predict': 256},
+        },
+        timeout=300,
+    )
+    respuesta.raise_for_status()
+    return respuesta.json()['message']['content'].strip()
 
 
 if __name__ == '__main__':

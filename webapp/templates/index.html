@@ -60,7 +60,10 @@
       </select>
     </label>
   </p>
-  <p><input type="submit" value="Buscar"></p>
+  <p>
+    <input type="submit" value="Buscar">
+    <input type="submit" name="con_resumen" value="Resumen">
+  </p>
 </form>
 
 {% if total > 0 %}
@@ -104,5 +107,14 @@
 
 {% else %}
 <p>No hay resultados con esos filtros.</p>
+{% endif %}
+
+{% if resumen_aviso %}
+<p class="nota">{{ resumen_aviso }}</p>
+{% endif %}
+
+{% if resumen %}
+<h3>Resumen generado ({{ modelo }})</h3>
+<div class="resumen">{{ resumen }}</div>
 {% endif %}
 {% endblock %}

@@ -1,5 +1,5 @@
 
-CREATE TABLE IF NOT EXISTS salarios_tech (
+CREATE TABLE IF NOT EXISTS salarios (
     posting_id VARCHAR(50),
     posted_month VARCHAR(20),
     country VARCHAR(10),
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS salarios_tech (
     fliar_profile_url TEXT
 );
 
-COPY salarios_tech(
+COPY salarios(
     posting_id, posted_month, country, country_name, region_group, 
     company, company_domain, job_title, role_family, seniority, 
     industry_category, skills, currency, salary_mid_local, 
