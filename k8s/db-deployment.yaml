@@ -29,15 +29,15 @@ spec:
               value: salariosdb
            
           volumeMounts:
-            - name: postgres_data
+            - name: postgres-data
               mountPath: /var/lib/postgresql/data
             - name: db-init
               mountPath: /docker-entrypoint-initdb.d/init.sql
               subPath: init.sql
       volumes:
-          - name: postgres_data
+          - name: postgres-data
             persistentVolumeClaim:
               claimName: postgres-pvc
           - name: db-init
-              configMap:
-                name: db-init-scripts
+            configMap:
+              name: db-init-scripts

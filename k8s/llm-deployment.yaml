@@ -13,15 +13,15 @@ spec:
         module: llm
     spec:
       containers:
-        - name:
+        - name: ollama
           image: ollama/ollama
           ports:
             - containerPort: 11434
           volumeMounts:
-            - name: ollama_data
+            - name: ollama-data
               mountPath: /root/.ollama 
       volumes:
-        - name: ollama_data
+        - name: ollama-data
           persistentVolumeClaim:
             claimName: ollama-pvc
              
