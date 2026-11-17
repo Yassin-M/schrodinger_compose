@@ -18,8 +18,16 @@ spec:
           ports:
           - containerPort: 5000
           env:
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: db-secret
-                  key: password
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/db_password
+          volumeMounts:
+            - name: db-secret-vol
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: db-secret-vol
+          secret:
+            secretName: db-secret
+            items:
+              - key: password
+                path: db_password
