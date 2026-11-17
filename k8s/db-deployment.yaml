@@ -13,8 +13,8 @@ spec:
         module: db
     spec:
       containers:
-        - name: 
-          image: postgres:17
+        - name: postgres
+          image: yassinehu/k8s_db
           ports:
             - containerPort: 5432
           env:
