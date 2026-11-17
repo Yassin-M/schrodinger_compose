@@ -29,13 +29,13 @@ OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'llama3.2:1b')
 def get_db_connection():
     password = os.environ.get('DB_PASSWORD')
     if not password:
-        with open(os.environ.get('DB_PASSWORD_FILE', '/run/secrets/db_root_password')) as f:
+        with open(os.environ.get('DB_PASSWORD_FILE', '/run/secrets/db_password')) as f:
             password = f.read().strip()
     return psycopg2.connect(
         host=os.environ.get('DB_HOST', 'db'),
         port=os.environ.get('DB_PORT', '5432'),
         database=os.environ.get('DB_NAME', 'salariosdb'),
-        user=os.environ.get('DB_USER', 'root'),
+        user=os.environ.get('DB_USER', 'admin_salarios'),
         password=password,
     )
 

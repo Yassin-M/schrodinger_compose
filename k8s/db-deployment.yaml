@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      module: db
+  template:
+    metadata:
+      labels:
+        module: db
+    spec:
+      containers:
+        - name: 
+          image: postgres:17
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: admin_salarios
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: password
+            - name: POSTGRES_DB
+              value: salariosdb
+           
+          volumeMounts:
+            - name: postgres_data
+              mountPath: /var/lib/postgresql/data
+            - name: db-init
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+              subPath: init.sql
+      volumes:
+          - name: postgres_data
+            persistentVolumeClaim:
+              claimName: postgres-pvc
+          - name: db-init
+              configMap:
+                name: db-init-scripts

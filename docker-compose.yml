@@ -2,11 +2,11 @@ services:
   db:
     image: postgres:17
     environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_root_password
+      POSTGRES_USER: admin_salarios
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
       POSTGRES_DB: salariosdb
     secrets:
-      - db_root_password
+      - db_password
     volumes:
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
       - ./skill_salary_percentiles_global_sample.csv:/docker-entrypoint-initdb.d/skill_salary_percentiles_global_sample.csv
@@ -18,14 +18,14 @@ services:
     ports:
       - 8080:5000
     secrets:
-      - db_root_password
+      - db_password
   llm:
     image: ollama/ollama
     volumes:
       - ollama_data:/root/.ollama
 
 secrets:
-  db_root_password:
+  db_password:
     file: db_password.txt
 volumes:
   postgres_data:
