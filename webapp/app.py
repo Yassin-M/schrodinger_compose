@@ -4,6 +4,7 @@ from flask import Flask, render_template, request
 import psycopg2
 from psycopg2.extras import RealDictCursor
 import requests
+import redis
 
 app = Flask(__name__)
 
@@ -155,10 +156,25 @@ def buscar():
     # Resumen con Ollama si se ha pulsado ese botón
     resumen_texto = None
     resumen_aviso = ''
+    resumen_cache = False
     if request.args.get('con_resumen') and total > 0:
+        # Clave de Redis: la propia consulta SQL de los agregados, con sus parámetros
+        consulta = (
+            'SELECT COUNT(*), MIN(posted_month), MAX(posted_month), '
+            'ROUND(AVG(salary_mid_usd)), '
+            'ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_mid_usd)), '
+            'MIN(salary_mid_usd), MAX(salary_mid_usd) FROM salarios' + where
+        )
+        clave = 'resumen:' + consulta + '|' + str(parametros)
         try:
-            datos = calcular_datos_resumen(where, parametros)
-            resumen_texto = pedir_resumen_ollama(construir_prompt(filtros, datos))
+            resumen_texto = cache_leer(clave)          # ¿esta consulta ya se pidió?
+            if resumen_texto is not None:
+                resumen_cache = True                   # valor guardado, sin tocar Ollama
+            else:
+                datos = calcular_datos_resumen(where, parametros)
+                resumen_texto = pedir_resumen_ollama(construir_prompt(filtros, datos))
+                if resumen_texto:
+                    cache_guardar(clave, resumen_texto)  # SQL = clave, respuesta = valor
             if not resumen_texto:
                 resumen_aviso = 'El modelo no ha devuelto texto.'
         except Exception as error:
@@ -374,6 +390,21 @@ def pedir_resumen_ollama(prompt):
     respuesta.raise_for_status()
     return respuesta.json()['message']['content'].strip()
 
+cache = redis.Redis.from_url(os.environ.get('REDIS_URL', 'redis:6379'), decode_responses=True)
+
+def cache_leer(clave):
+    """None si no está o si Redis no responde"""
+    try:
+        return cache.get(clave)
+    except Exception:
+        return None
+
+
+def cache_guardar(clave, texto):
+    try:
+        cache.set(clave, texto, ex=int(os.environ.get('CACHE_TTL', '86400')))
+    except Exception:
+        pass
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000)

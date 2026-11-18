@@ -23,10 +23,14 @@ services:
     image: ollama/ollama
     volumes:
       - ollama_data:/root/.ollama
-
+  redis:
+    image: redis:alpine
+    volumes:
+      - redis_data:/data
 secrets:
   db_password:
     file: db_password.txt
 volumes:
   postgres_data:
   ollama_data:
+  redis_data:

@@ -12,6 +12,7 @@ spec:
       labels:
         component: web
     spec:
+      enableServiceLinks: false
       containers:
         - name: web
           image: yassinehu/schrodinger_web
@@ -22,7 +23,8 @@ spec:
               value: /run/secrets/db_password
           volumeMounts:
             - name: db-secret-vol
-              mountPath: /run/secrets
+              mountPath: /run/secrets/db_password
+              subPath: db_password
               readOnly: true
       volumes:
         - name: db-secret-vol
