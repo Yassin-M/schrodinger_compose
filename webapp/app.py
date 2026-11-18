@@ -390,7 +390,7 @@ def pedir_resumen_ollama(prompt):
     respuesta.raise_for_status()
     return respuesta.json()['message']['content'].strip()
 
-cache = redis.Redis.from_url(os.environ.get('REDIS_URL', 'redis:6379'), decode_responses=True)
+cache = redis.Redis.from_url(os.environ.get('REDIS_URL', 'redis://redis:6379'), decode_responses=True)
 
 def cache_leer(clave):
     """None si no está o si Redis no responde"""
