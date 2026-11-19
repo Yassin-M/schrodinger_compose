@@ -18,6 +18,14 @@ spec:
           image: yassinehu/schrodinger_web
           ports:
           - containerPort: 5000
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             - name: POSTGRES_PASSWORD_FILE
               value: /run/secrets/db_password
