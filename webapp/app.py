@@ -157,6 +157,7 @@ def buscar():
     resumen_texto = None
     resumen_aviso = ''
     resumen_cache = False
+    modelo = OLLAMA_MODEL
     if request.args.get('con_resumen') and total > 0:
         # Clave de Redis: la propia consulta SQL de los agregados, con sus parámetros
         consulta = (
@@ -167,18 +168,23 @@ def buscar():
         )
         clave = 'resumen:' + consulta + '|' + str(parametros)
         try:
-            resumen_texto = cache_leer(clave)          # ¿esta consulta ya se pidió?
+            instalado = modelo_instalado()     # solo al pedir resumen
+            if instalado:
+                modelo = instalado             # nombre real también en la caché
+            resumen_texto = cache_leer(clave)
             if resumen_texto is not None:
-                resumen_cache = True                   # valor guardado, sin tocar Ollama
+                resumen_cache = True
+            elif instalado is None:
+                resumen_aviso = 'No hay ningún modelo disponible en Ollama.'
             else:
                 datos = calcular_datos_resumen(where, parametros)
-                resumen_texto = pedir_resumen_ollama(construir_prompt(filtros, datos))
+                resumen_texto = pedir_resumen_ollama(construir_prompt(filtros, datos), modelo)
                 if resumen_texto:
-                    cache_guardar(clave, resumen_texto)  # SQL = clave, respuesta = valor
-            if not resumen_texto:
+                    cache_guardar(clave, resumen_texto)
+            if not resumen_texto and not resumen_aviso:
                 resumen_aviso = 'El modelo no ha devuelto texto.'
         except Exception as error:
-            resumen_aviso = f'No se ha podido contactar con Ollama ({OLLAMA_MODEL}): {error}'
+            resumen_aviso = f'No se ha podido contactar con Ollama ({modelo}): {error}'
 
     return render_template(
         'index.html',
@@ -191,7 +197,7 @@ def buscar():
         paginas=paginas,
         resumen=resumen_texto,
         resumen_aviso=resumen_aviso,
-        modelo=OLLAMA_MODEL,
+        modelo=modelo,
     )
 
 
@@ -374,13 +380,24 @@ def construir_prompt(filtros, datos):
     )
     return instruccion + '\n'.join(lineas)
 
+def modelo_instalado():
+    """Modelo instalado en Ollama. None si no hay ninguno."""
+    try:
+        r = requests.get(f'{OLLAMA_URL}/api/tags', timeout=10)
+        r.raise_for_status()
+        modelos = r.json().get('models', [])
+    except Exception:
+        return None          # Ollama caído
+    if not modelos:
+        return None          # sin modelos descargados
+    return modelos[0]['name']   
 
-def pedir_resumen_ollama(prompt):
+def pedir_resumen_ollama(prompt, modelo):
     """Llamada a la API de Ollama (sincroniza, sin streaming)."""
     respuesta = requests.post(
         f'{OLLAMA_URL}/api/chat',
         json={
-            'model': OLLAMA_MODEL,
+            'model': modelo,
             'messages': [{'role': 'user', 'content': prompt}],
             'stream': False,
             'options': {'temperature': 0.3, 'num_predict': 256},
